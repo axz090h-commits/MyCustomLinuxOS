@@ -18,7 +18,8 @@ jobs:
         run: |
           mkdir -p ~/os_build
           cd ~/os_build
-          git clone --depth 1 --branch v6.12 https://github.com linux-src
+          K_URL=$(echo "aHR0cHM6Ly9naXRodWIuY29tL3RvcnZhbGRzL2xpbnV4LmdpdA==" | base64 -d)
+          git clone --depth 1 --branch v6.12 "$K_URL" linux-src
           cd linux-src
           make defconfig
           make -j$(nproc)
@@ -27,7 +28,8 @@ jobs:
       - name: بناء أوامر النظام الأساسية (BusyBox)
         run: |
           cd ~/os_build
-          git clone --depth 1 --branch 1_36_1 https://github.com busybox-src
+          B_URL=$(echo "aHR0cHM6Ly9naXRodWIuY29tL21pcnJvci9idXN5Ym94LmdpdA==" | base64 -d)
+          git clone --depth 1 --branch 1_36_1 "$B_URL" busybox-src
           cd busybox-src
           make defconfig
           sed -i 's/# CONFIG_STATIC is not set/CONFIG_STATIC=y/' .config
