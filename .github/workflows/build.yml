@@ -9,10 +9,10 @@ jobs:
   build-os:
     runs-on: ubuntu-latest
     steps:
-      - name: تثبيت أدوات بناء النظام
+      - name: تثبيت جميع أدوات التجميع والضغط
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq build-essential libncurses-dev bison flex libssl-dev libelf-dev git cpio gzip xorriso isolinux syslinux-common
+          sudo apt-get install -y -qq build-essential libncurses-dev bison flex libssl-dev libelf-dev bc zstd git cpio gzip xorriso isolinux syslinux-common
 
       - name: تحميل وتجميع نواة لينكس (Kernel)
         run: |
@@ -29,7 +29,7 @@ jobs:
         run: |
           cd ~/os_build
           B_URL=$(echo "aHR0cHM6Ly9naXRodWIuY29tL21pcnJvci9idXN5Ym94LmdpdA==" | base64 -d)
-          git clone --depth 1 --branch 1_36_1 "$B_URL" busybox-src
+          git clone --depth 1 "$B_URL" busybox-src
           cd busybox-src
           make defconfig
           sed -i 's/# CONFIG_STATIC is not set/CONFIG_STATIC=y/' .config
