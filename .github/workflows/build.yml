@@ -1,0 +1,84 @@
+name: Build MyCustomLinux ISO
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-os:
+    runs-on: ubuntu-latest
+    steps:
+      - name: تثبيت أدوات بناء النظام
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libncurses-dev bison flex libssl-dev libelf-dev git cpio gzip xorriso isolinux syslinux-common
+
+      - name: تحميل وتجميع نواة لينكس (Kernel)
+        run: |
+          mkdir -p ~/os_build
+          cd ~/os_build
+          git clone --depth 1 --branch v6.12 https://github.com linux-src
+          cd linux-src
+          make defconfig
+          make -j$(nproc)
+          cp arch/x86/boot/bzImage ~/os_build/
+
+      - name: بناء أوامر النظام الأساسية (BusyBox)
+        run: |
+          cd ~/os_build
+          git clone --depth 1 --branch 1_36_1 https://github.com busybox-src
+          cd busybox-src
+          make defconfig
+          sed -i 's/# CONFIG_STATIC is not set/CONFIG_STATIC=y/' .config
+          sed -i 's/CONFIG_TC=y/# CONFIG_TC is not set/' .config
+          make -j$(nproc)
+          make install
+
+      - name: تجهيز نظام الملفات وصنع ملف ISO
+        run: |
+          mkdir -p ~/os_build/rootfs/{bin,sbin,etc,proc,sys,usr/bin,usr/sbin,dev,tmp}
+          cp -r ~/os_build/busybox-src/_install/* ~/os_build/rootfs/
+
+          cat << 'EOF' > ~/os_build/rootfs/init
+          #!/bin/sh
+          mount -t proc none /proc
+          mount -t sysfs none /sys
+          mount -t devtmpfs none /dev
+          clear
+          echo "=================================================="
+          echo "      مرحباً بك في نظام التشغيل الخاص بك!"
+          echo "              MyCustomLinux OS v1.0               "
+          echo "=================================================="
+          echo "اكتب 'help' لعرض الأوامر المتاحة، أو 'poweroff' للإغلاق."
+          echo ""
+          exec /bin/sh
+          EOF
+
+          chmod +x ~/os_build/rootfs/init
+          cd ~/os_build/rootfs
+          find . -print0 | cpio --null -ov --format=newc | gzip -9 > ~/os_build/initrd.img
+
+          mkdir -p ~/os_build/iso/boot/isolinux
+          cp ~/os_build/bzImage ~/os_build/iso/boot/
+          cp ~/os_build/initrd.img ~/os_build/iso/boot/
+          cp /usr/lib/ISOLINUX/isolinux.bin ~/os_build/iso/boot/isolinux/
+          cp /usr/lib/syslinux/modules/bios/ldlinux.c32 ~/os_build/iso/boot/isolinux/
+
+          cat << 'EOF' > ~/os_build/iso/boot/isolinux/isolinux.cfg
+          DEFAULT myos
+          LABEL myos
+              KERNEL /boot/bzImage
+              APPEND initrd=/boot/initrd.img quiet
+          EOF
+
+          xorriso -as mkisofs -o ~/MyLinuxOS.iso \
+            -b boot/isolinux/isolinux.bin -c boot/isolinux/boot.cat \
+            -no-emul-boot -boot-load-size 4 -boot-info-table \
+            ~/os_build/iso
+
+      - name: رفع ملف MyLinuxOS.iso للتحميل
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyLinuxOS-ISO
+          path: ~/MyLinuxOS.iso
